@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Умный дом</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: спокойный пульт управления квартирой, как у хорошего умного дома
+   IDEA: архитектурный план квартиры, где комнаты светятся, когда в них горит свет
+   PICTURE: интерактивный план: клик по комнате включает свет, на плане живут датчики
+   COLOUR and TYPE: белая штукатурка и графит, тёплый свет лампы как акцент; Golos Text
+   LAYOUT: план + климат в первом экране, ниже управление, датчики, журнал */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f5f2,#141518);--card:light-dark(#fff,#1d1f23);--ink:light-dark(#1c1d20,#ecebe7);
+--mut:light-dark(#696c72,#9b9fa6);--line:light-dark(#e2dfd8,#2d3036);--room:light-dark(#efede8,#202328);
+--wall:light-dark(#2b2d31,#cfccc5);--lamp:#ffc531;--lit:light-dark(#fff3c4,#4b3f17);
+--ok:light-dark(#17864a,#4ad08a);--bad:light-dark(#d42a2a,#ff6b6b);--cool:light-dark(#2667e8,#6fa0ff);--warn:light-dark(#b86100,#ffaa4d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,36px) max(4vw,16px);max-width:1240px;margin:0 auto}
+header.band{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-bottom:0}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.05;margin:0;font-weight:700}
+h2{font-size:20px;margin:0 0 14px;font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-size:14px;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mut)}
+.pill[data-s=live] .dot{background:var(--ok)}.pill[data-s=demo] .dot{background:var(--warn)}.pill[data-s=wait] .dot{background:var(--bad)}
+.alarm{display:none;margin:14px 0 0;padding:14px 18px;border-radius:14px;background:var(--bad);color:#fff;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between;font-weight:600}
+.alarm.on{display:flex;animation:pulse 1s infinite alternate}
+@keyframes pulse{to{filter:brightness(1.15)}}
+.hero{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.plan{padding:10px}
+#plan{width:100%;height:auto;display:block}
+.room{cursor:pointer;outline:none}
+.room .floor{fill:var(--room);stroke:var(--wall);stroke-width:6;transition:fill .4s}
+.room.on .floor{fill:var(--lit)}
+.room .glow{opacity:0;transition:opacity .4s}.room.on .glow{opacity:1}
+.room .bulb{fill:none;stroke:var(--mut);stroke-width:2.5}.room.on .bulb{fill:var(--lamp);stroke:var(--lamp)}
+.room:focus-visible .floor{stroke:var(--cool)}
+.rn{font:600 24px "Golos Text",sans-serif;fill:var(--ink)}.rs{font:19px "Golos Text",sans-serif;fill:var(--mut)}
+.sv{font:500 19px "Golos Text",sans-serif;fill:var(--ink)}
+#door-leaf{transform-box:view-box;transform-origin:20px 300px;transition:transform .5s}
+#door-leaf.open{transform:rotate(-80deg)}
+#pir-ring{fill:none;stroke:var(--cool);stroke-width:2;opacity:0}
+#pir-ring.on{animation:ring 1.2s infinite}
+@keyframes ring{0%{opacity:.9;r:8}100%{opacity:0;r:28}}
+#fan-blades{transform-box:fill-box;transform-origin:center}
+#fan-blades.on{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#gas-dot{fill:var(--ok)}#gas-dot.bad{fill:var(--bad)}
+#plan.alarm-on .outer{stroke:var(--bad);animation:pulse .6s infinite alternate}
+.outer{fill:none;stroke:var(--wall);stroke-width:8}
+.hint{font-size:13px;color:var(--mut);margin:6px 8px 2px}
+.clim{display:grid;gap:12px;grid-auto-rows:1fr}
+.clim .tile{align-content:end}
+.tile{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:end}
+.tile .lbl{grid-column:1/-1;font-size:14px;color:var(--mut)}
+.big{font-size:clamp(34px,5vw,48px);font-weight:700;line-height:1;white-space:nowrap}
+.big small{font-size:.45em;font-weight:500;color:var(--mut);margin-left:3px}
+.fig{position:relative;height:56px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row b{font-weight:500}.row span{color:var(--mut);font-size:14px;display:block}
+.sw{flex:none;width:58px;height:34px;border-radius:99px;border:0;background:var(--line);position:relative;cursor:pointer;transition:background .25s}
+.sw::after{content:"";position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .25s}
+.sw[aria-pressed=true]{background:var(--ok)}.sw[aria-pressed=true]::after{transform:translateX(24px)}
+.sw.guard[aria-pressed=true]{background:var(--bad)}
+.sw:focus-visible,.btn:focus-visible{outline:3px solid var(--cool);outline-offset:2px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:500 15px "Golos Text",sans-serif;cursor:pointer}
+.btn.w{background:#fff;color:#b11;border:0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{text-align:left;padding:10px 8px;border-top:1px solid var(--line)}
+th{font-weight:500;color:var(--mut);font-size:13px;border-top:0}
+td.v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;background:var(--room);white-space:nowrap}
+.tag.ok{color:var(--ok)}.tag.bad{color:#fff;background:var(--bad)}.tag.act{color:var(--cool)}
+#log{list-style:none;margin:0;padding:0;max-height:330px;overflow:auto;font-size:14px}
+#log li{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+#log time{color:var(--mut);font-variant-numeric:tabular-nums;flex:none}
+#log li.bad{color:var(--bad);font-weight:500}
+.demo{display:none;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px;padding:12px 16px;border-radius:14px;border:1px dashed var(--warn)}
+.demo.on{display:flex}.demo p{margin:0;flex:1 1 260px;font-size:14px}
+details{margin-top:14px}summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:32px}
+.set{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:end}
+.set label{display:grid;gap:4px;font-size:13px;color:var(--mut);flex:1 1 220px}
+.set input{font:16px "Golos Text",sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.foot{font-size:13px;color:var(--mut)}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}.clim{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:auto}.tile{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.clim{grid-template-columns:minmax(0,1fr)}.tile{grid-template-columns:auto minmax(0,1fr)}td,th{padding:9px 4px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1>Умный дом</h1>
+  <span class="pill" id="pill" data-s="wait"><i class="dot"></i><span id="pill-t">Подключение…</span></span>
+</header>
+
+<main class="band">
+  <div class="alarm" id="alarm" role="alert"><span id="alarm-t">Тревога</span><button class="btn w" id="siren-off">Выключить сирену</button></div>
+  <div class="demo" id="demo"><p id="demo-t">Демо-режим: данные имитируются в браузере.</p>
+    <button class="btn" data-sim="motion">Движение</button><button class="btn" data-sim="door">Дверь</button><button class="btn" data-sim="gas">Утечка газа</button><button class="btn" id="retry">Подключиться снова</button></div>
+
+  <section class="hero" style="margin-top:16px">
+    <div class="card plan">
+      <svg id="plan" viewBox="0 0 600 400" role="group" aria-label="План квартиры">
+        <defs>
+          <radialGradient id="glow"><stop offset="0" style="stop-color:var(--lamp);stop-opacity:.55"/><stop offset="1" style="stop-color:var(--lamp);stop-opacity:0"/></radialGradient>
+          <clipPath id="c-living"><rect x="20" y="20" width="330" height="220"/></clipPath>
+          <clipPath id="c-kitchen"><rect x="350" y="20" width="230" height="160"/></clipPath>
+          <clipPath id="c-bedroom"><rect x="350" y="180" width="230" height="200"/></clipPath>
+          <clipPath id="c-hall"><rect x="20" y="240" width="330" height="140"/></clipPath>
+        </defs>
+        <g class="room" data-k="living" tabindex="0" role="button" aria-label="Гостиная, переключить свет">
+          <rect class="floor" x="20" y="20" width="330" height="220"/>
+          <circle class="glow" cx="185" cy="125" r="170" fill="url(#glow)" clip-path="url(#c-living)"/>
+          <circle class="bulb" cx="185" cy="125" r="11"/>
+          <text class="rn" x="42" y="54">Гостиная</text><text class="rs" x="42" y="82" id="rs-living">свет выкл</text>
+          <text class="sv" x="42" y="218" id="p-clim">—</text>
+        </g>
+        <g class="room" data-k="kitchen" tabindex="0" role="button" aria-label="Кухня, переключить свет">
+          <rect class="floor" x="350" y="20" width="230" height="160"/>
+          <circle class="glow" cx="465" cy="100" r="130" fill="url(#glow)" clip-path="url(#c-kitchen)"/>
+          <circle class="bulb" cx="510" cy="100" r="11"/>
+          <text class="rn" x="372" y="54">Кухня</text><text class="rs" x="372" y="82" id="rs-kitchen">свет выкл</text>
+          <circle id="gas-dot" cx="380" cy="153" r="7"/><text class="sv" x="394" y="160" id="p-gas">газ —</text>
+        </g>
+        <g class="room" data-k="bedroom" tabindex="0" role="button" aria-label="Спальня, переключить свет">
+          <rect class="floor" x="350" y="180" width="230" height="200"/>
+          <circle class="glow" cx="465" cy="280" r="140" fill="url(#glow)" clip-path="url(#c-bedroom)"/>
+          <circle class="bulb" cx="510" cy="270" r="11"/>
+          <text class="rn" x="372" y="214">Спальня</text><text class="rs" x="372" y="242" id="rs-bedroom">свет выкл</text>
+          <g id="fan-blades"><circle cx="390" cy="340" r="5" fill="var(--cool)"/><path d="M390 340 l-4 -20 a8 8 0 0 1 8 0z M390 340 l18 9 a8 8 0 0 1 -4 7z M390 340 l-14 14 a8 8 0 0 1 -4 -7z" fill="var(--cool)"/></g>
+          <text class="sv" x="412" y="347" id="p-fan">вентилятор</text>
+        </g>
+        <g class="room" data-k="hall" tabindex="0" role="button" aria-label="Прихожая, переключить свет">
+          <rect class="floor" x="20" y="240" width="330" height="140"/>
+          <circle class="glow" cx="210" cy="315" r="140" fill="url(#glow)" clip-path="url(#c-hall)"/>
+          <circle class="bulb" cx="230" cy="320" r="11"/>
+          <text class="rn" x="100" y="274">Прихожая</text><text class="rs" x="100" y="302" id="rs-hall">свет выкл</text>
+          <circle cx="318" cy="268" r="6" fill="var(--cool)"/><circle id="pir-ring" cx="318" cy="268" r="8"/>
+          <text class="rs" x="100" y="364" id="p-door">дверь закрыта</text>
+        </g>
+        <rect x="230" y="14" width="90" height="12" fill="var(--cool)" opacity=".35"/>
+        <text class="rs" x="232" y="46" id="p-lux">окно —</text>
+        <rect class="outer" x="20" y="20" width="560" height="360"/>
+        <rect x="14" y="300" width="12" height="52" fill="var(--card)"/>
+        <line id="door-leaf" x1="20" y1="300" x2="20" y2="350" stroke="var(--wall)" stroke-width="6" stroke-linecap="round"/>
+      </svg>
+      <p class="hint">Нажмите на комнату, чтобы включить или выключить свет</p>
+    </div>
+
+    <div class="clim">
+      <div class="card tile"><span class="lbl">Температура</span><div class="big" id="v-temp">—</div><div class="fig"><svg id="ch-temp"></svg></div></div>
+      <div class="card tile"><span class="lbl">Влажность</span><div class="big" id="v-hum">—</div><div class="fig"><svg id="ch-hum"></svg></div></div>
+      <div class="card tile"><span class="lbl">Освещённость за окном</span><div class="big" id="v-lux">—</div><div class="fig"><svg id="ch-lux"></svg></div></div>
+    </div>
+  </section>
+
+  <section class="grid3" style="margin-top:18px">
+    <div class="card"><h2>Свет</h2><div id="lights"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><button class="btn" data-all="1">Включить всё</button><button class="btn" data-all="0">Выключить всё</button></div></div>
+    <div class="card"><h2>Устройства</h2>
+      <div class="row"><div><b>Вентилятор</b><span id="fan-s">выкл</span></div><button class="sw" data-d="fan" aria-label="Вентилятор"></button></div>
+      <div class="row"><div><b>Авто-вентиляция</b><span>выше 26 °C или при утечке газа</span></div><button class="sw" data-d="fanAuto" aria-label="Авто-вентиляция"></button></div>
+      <div class="row"><div><b>Автосвет в прихожей</b><span>по движению, если темно</span></div><button class="sw" data-d="hallAuto" aria-label="Автосвет в прихожей"></button></div>
+      <div class="row"><div><b>Никого нет дома</b><span>охрана, всё выключить</span></div><button class="sw guard" data-d="away" aria-label="Режим охраны"></button></div>
+    </div>
+    <div class="card"><h2>Датчики</h2>
+      <table><thead><tr><th>Датчик</th><th style="text-align:right">Значение</th></tr></thead><tbody id="sensors"></tbody></table>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top:18px"><h2>Журнал событий</h2><ul id="log"></ul></section>
+
+  <details><summary>Настройки подключения</summary>
+    <form class="set" id="set">
+      <label>ID дома (как HOUSE_ID в прошивке)<input id="f-house" autocomplete="off"></label>
+      <label>MQTT-брокер (WebSocket)<input id="f-broker" autocomplete="off"></label>
+      <button class="btn" type="submit">Подключиться</button>
+    </form>
+  </details>
+  <p class="foot">ESP32 (Wokwi) ⇄ MQTT-брокер ⇄ этот сайт. Без связи с устройством сайт показывает демо-данные.</p>
+</main>
+
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const ROOMS=[['living','Гостиная'],['kitchen','Кухня'],['bedroom','Спальня'],['hall','Прихожая']];
+const GAS_PCT=40, LUX_T=300;
+let S={temp:null,hum:null,lux:null,motion:false,door:'closed',gas:0,gasAlarm:false,
+  lights:{living:false,kitchen:false,bedroom:false,hall:false},fan:false,fanAuto:true,hallAuto:true,away:false,alarm:false,alarmReason:''};
+const hist=[]; let mode='wait', devOnline=null, lastUpd=0, client=null, demoTimer=null, connTimer=null;
+let cfg={house:'home-2412',broker:'wss://broker.hivemq.com:8884/mqtt'};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem('smarthome-cfg')||'{}'))}catch(e){}
+const T=s=>`smarthome/${cfg.house}/${s}`;
+const fmt=n=>n==null||isNaN(n)?'—':n;
+
+function addLog(text,level){
+  const li=document.createElement('li'); if(level==='bad')li.className='bad';
+  const t=document.createElement('time'); t.textContent=new Date().toLocaleTimeString('ru-RU');
+  const s=document.createElement('span'); s.textContent=String(text);
+  li.append(t,s); const ul=$('#log'); ul.prepend(li); while(ul.children.length>60)ul.lastChild.remove();
+}
+
+function pushHist(){ if(S.temp==null)return; hist.push({temp:S.temp,hum:S.hum,lux:S.lux}); if(hist.length>60)hist.shift(); drawAll(); }
+
+function spark(id,key,color){
+  const s=$('#'+id); const W=s.clientWidth,H=s.clientHeight; if(!W)return;
+  const v=hist.map(h=>h[key]).filter(x=>x!=null); if(v.length<2){s.innerHTML='';return}
+  let lo=Math.min(...v),hi=Math.max(...v); if(hi-lo<1){lo-=.5;hi+=.5}
+  const pts=v.map((y,i)=>[i/(v.length-1)*(W-6)+3, H-4-(y-lo)/(hi-lo)*(H-8)]);
+  const d=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('');
+  const last=pts[pts.length-1];
+  s.innerHTML=`<path d="${d} L${last[0]} ${H} L3 ${H}Z" fill="${color}" opacity=".12"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="4" fill="${color}"/>`;
+}
+function drawAll(){spark('ch-temp','temp','var(--warn)');spark('ch-hum','hum','var(--cool)');spark('ch-lux','lux','var(--lamp)')}
+const ro=new ResizeObserver(drawAll); $$('.fig').forEach(f=>ro.observe(f));
+
+function lightsHtml(){
+  $('#lights').innerHTML=ROOMS.map(([k,n])=>`<div class="row"><div><b>${n}</b><span id="ls-${k}">выкл</span></div><button class="sw" data-d="${k}" aria-label="Свет: ${n}"></button></div>`).join('');
+}
+
+function render(){
+  const pill=$('#pill'), pt=$('#pill-t');
+  if(mode==='live'){ pill.dataset.s=devOnline===false?'wait':'live'; pt.textContent=devOnline===false?'ESP32 не в сети':(lastUpd?'ESP32 онлайн':'Ждём данные ESP32…'); }
+  else if(mode==='demo'){ pill.dataset.s='demo'; pt.textContent='Демо-режим'; }
+  else { pill.dataset.s='wait'; pt.textContent='Подключение…'; }
+  $('#demo').classList.toggle('on',mode==='demo');
+
+  ROOMS.forEach(([k])=>{
+    const on=!!S.lights[k];
+    $(`.room[data-k=${k}]`).classList.toggle('on',on);
+    const auto=k==='hall'&&S.hallAuto&&!S.away?' · авто':'';
+    $('#rs-'+k).textContent=(on?'свет вкл':'свет выкл')+auto;
+    const ls=$('#ls-'+k); if(ls)ls.textContent=(on?'горит':'выкл')+auto;
+  });
+  $('#p-clim').textContent=S.temp==null?'климат —':`${S.temp.toFixed(1)} °C · ${fmt(S.hum)} %`;
+  $('#p-gas').textContent=`газ ${fmt(S.gas)} %`; $('#gas-dot').classList.toggle('bad',!!S.gasAlarm);
+  $('#p-lux').textContent=`окно ${fmt(S.lux)} лк`;
+  $('#p-door').textContent=S.door==='open'?'дверь открыта':'дверь закрыта';
+  $('#door-leaf').classList.toggle('open',S.door==='open');
+  $('#pir-ring').classList.toggle('on',!!S.motion);
+  $('#fan-blades').classList.toggle('on',!!S.fan);
+  $('#p-fan').textContent=S.fan?'вентилятор вкл':'вентилятор выкл';
+  $('#plan').classList.toggle('alarm-on',!!S.alarm);
+
+  $('#v-temp').innerHTML=S.temp==null?'—':`${S.temp.toFixed(1)}<small>°C</small>`;
+  $('#v-hum').innerHTML=S.hum==null?'—':`${Math.round(S.hum)}<small>%</small>`;
+  $('#v-lux').innerHTML=S.lux==null?'—':`${Math.round(S.lux)}<small>лк</small>`;
+
+  $$('.sw[data-d]').forEach(b=>{const d=b.dataset.d; const v=S.lights[d]!==undefined?S.lights[d]:S[d]; b.setAttribute('aria-pressed',String(!!v));});
+  $('#fan-s').textContent=(S.fan?'работает':'выкл')+(S.fanAuto?' · авто':' · вручную');
+
+  const ago=lastUpd?Math.round((Date.now()-lastUpd)/1000)+' с назад':'—';
+  const humOk=S.hum==null?'':S.hum<30?' · сухо':S.hum>60?' · влажно':' · норма';
+  const rows=[
+    ['Движение (PIR)',S.motion?['есть','act']:['нет','']],
+    ['Входная дверь',S.door==='open'?['открыта',S.away?'bad':'act']:['закрыта','ok']],
+    ['Газ (MQ-2)',[fmt(S.gas)+' %'+(S.gasAlarm?' · утечка':' · норма'),S.gasAlarm?'bad':'ok']],
+    ['Свет за окном',[fmt(S.lux)+' лк'+(S.lux!=null&&S.lux<LUX_T?' · темно':' · светло'),'']],
+    ['Темп./влажность',[S.temp==null?'—':S.temp.toFixed(1)+' °C · '+fmt(S.hum)+' %'+humOk,'']],
+    ['Охрана',S.away?['включена','act']:['выключена','']],
+    ['Обновлено',[ago,'']]
+  ];
+  $('#sensors').innerHTML=rows.map(([n,[v,c]])=>`<tr><td>${n}</td><td class="v"><span class="tag ${c}">${v}</span></td></tr>`).join('');
+
+  const al=$('#alarm'); al.classList.toggle('on',!!S.alarm);
+  $('#alarm-t').textContent=S.alarmReason==='gas'?'Утечка газа на кухне! Включена вентиляция':S.alarmReason==='intrusion'?'Проникновение: сработал датчик в режиме охраны':'Тревога';
+}
+
+/* Команды: та же логика, что в прошивке ESP32 */
+function applyCmd(d,on){
+  if(S.lights[d]!==undefined){S.lights[d]=on; if(d==='hall')S.hallAuto=false}
+  else if(d==='all_lights'){for(const k in S.lights)S.lights[k]=on}
+  else if(d==='fan'){S.fan=on;S.fanAuto=false}
+  else if(d==='fanAuto')S.fanAuto=on;
+  else if(d==='hallAuto')S.hallAuto=on;
+  else if(d==='away'){S.away=on; if(on){for(const k in S.lights)S.lights[k]=false;S.fan=false}else{S.alarm=false;S.alarmReason=''}}
+  else if(d==='siren'&&!on){S.alarm=false;S.alarmReason=''}
+}
+const NAMES={fan:'Вентилятор',fanAuto:'Авто-вентиляция',hallAuto:'Автосвет в прихожей',away:'Режим «Никого нет дома»',all_lights:'Весь свет',siren:'Сирена'};
+function send(d,on){
+  if(mode==='live'&&client&&client.connected){ client.publish(T('cmd'),JSON.stringify({device:d,on})); applyCmd(d,on); }
+  else { applyCmd(d,on); const n=NAMES[d]||(ROOMS.find(r=>r[0]===d)||[,'Свет'])[1]; addLog(`${n}: ${on?'вкл':'выкл'}`); demoLogic(); }
+  render();
+}
+
+function mergeState(d){
+  const num=x=>typeof x==='number'&&isFinite(x)?x:null;
+  if('temp' in d)S.temp=num(d.temp); if('hum' in d)S.hum=num(d.hum); if('lux' in d)S.lux=num(d.lux); if('gas' in d)S.gas=num(d.gas);
+  for(const k of ['motion','gasAlarm','fan','fanAuto','hallAuto','away','alarm']) if(k in d)S[k]=!!d[k];
+  if(d.door==='open'||d.door==='closed')S.door=d.door;
+  S.alarmReason=d.alarmReason==='gas'||d.alarmReason==='intrusion'?d.alarmReason:'';
+  if(d.lights&&typeof d.lights==='object')for(const [k] of ROOMS) if(k in d.lights)S.lights[k]=!!d.lights[k];
+}
+
+/* ---------- MQTT ---------- */
+let retryTimer=null;
+function connect(bg){
+  if(!bg){ stopDemo(); mode='wait'; render(); }
+  clearTimeout(retryTimer); clearTimeout(connTimer);
+  if(client){try{client.end(true)}catch(e){} client=null}
+  if(!window.mqtt){ if(!bg)startDemo('Библиотека MQTT не загрузилась (нет интернета?), поэтому данные имитируются.'); return }
+  connTimer=setTimeout(()=>{ if(mode!=='live'){
+      try{client&&client.end(true)}catch(e){} client=null;
+      if(!bg)startDemo('Брокер MQTT пока не отвечает. Сайт продолжает подключаться в фоне и сам переключится на ESP32.');
+      retryTimer=setTimeout(()=>connect(true),10000);
+  } },15000);
+  let c;
+  try{ c=mqtt.connect(cfg.broker,{clientId:'web-'+Math.random().toString(16).slice(2,8),reconnectPeriod:3000,connectTimeout:14000}); }
+  catch(e){ clearTimeout(connTimer); if(!bg)startDemo('Не удалось подключиться к брокеру, поэтому данные имитируются.'); retryTimer=setTimeout(()=>connect(true),10000); return }
+  client=c;
+  c.on('connect',()=>{ clearTimeout(connTimer); clearTimeout(retryTimer);
+    if(mode!=='live'){ if(demoTimer){stopDemo(); hist.length=0;} mode='live'; c.subscribe(T('#')); addLog(`Подключено к брокеру, дом «${cfg.house}»`); }
+    render(); });
+  c.on('offline',()=>{ if(mode==='live'){ devOnline=false; render(); } });
+  c.on('message',(topic,p,pkt)=>{
+    const sub=topic.slice(T('').length), txt=p.toString();
+    if(sub==='state'){ try{ mergeState(JSON.parse(txt)); lastUpd=Date.now(); if(devOnline==null||(pkt&&!pkt.retain&&!devOnline)){ if(devOnline===false)addLog('ESP32 в сети'); devOnline=true; } pushHist(); render(); }catch(e){} }
+    else if(sub==='online'){ const was=devOnline; devOnline=txt==='1'; if(was!==devOnline)addLog(devOnline?'ESP32 в сети':'ESP32 отключился',devOnline?'':'bad'); render(); }
+    else if(sub==='event'){ try{ const e=JSON.parse(txt); addLog(e.text,e.level); }catch(e){} }
+  });
+}
+
+/* ---------- Демо-режим: имитация квартиры ---------- */
+let sim={leak:false,t:0,lastMotion:0,prevGas:false,prevIntr:false};
+function demoLogic(){
+  const now=Date.now(); if(S.motion)sim.lastMotion=now;
+  const recent=sim.lastMotion&&now-sim.lastMotion<30000;
+  const gasD=S.gas>=GAS_PCT; S.gasAlarm=gasD;
+  if(gasD&&!sim.prevGas){S.alarm=true;S.alarmReason='gas';addLog(`Утечка газа на кухне! Уровень ${S.gas}%`,'bad')}
+  sim.prevGas=gasD;
+  const intr=S.away&&(S.motion||S.door==='open');
+  if(intr&&!sim.prevIntr){S.alarm=true;S.alarmReason='intrusion';addLog(S.motion?'Движение в доме в режиме «Никого нет»':'Дверь открыта в режиме «Никого нет»','bad')}
+  sim.prevIntr=intr;
+  if(S.hallAuto&&!S.away)S.lights.hall=!!(recent&&S.lux<LUX_T);
+  if(S.fanAuto){ if(gasD||S.temp>26)S.fan=true; else if(S.temp<25)S.fan=false; }
+}
+function demoTick(){
+  sim.t++;
+  S.temp=+(24.5+2.2*Math.sin(sim.t/18)+(Math.random()-.5)*.2).toFixed(1);
+  S.hum=Math.round(38+5*Math.sin(sim.t/25+1)+(Math.random()-.5)*2);
+  S.lux=Math.max(5,Math.round(260+220*Math.sin(sim.t/30)+(Math.random()-.5)*20));
+  S.gas=sim.leak?Math.min(85,(S.gas||8)+9):Math.max(6,Math.round((S.gas>12?S.gas-12:8)+(Math.random()-.5)*2));
+  if(sim.t%6===0&&Math.random()<.35&&!S.motion){S.motion=true;addLog('Движение в прихожей');setTimeout(()=>{S.motion=false;render()},5000)}
+  demoLogic(); lastUpd=Date.now(); pushHist(); render();
+}
+function startDemo(reason){
+  if(demoTimer)return; mode='demo'; $('#demo-t').textContent='Демо-режим. '+reason;
+  addLog('Включён демо-режим'); for(let i=0;i<20;i++){demoTick()} demoTimer=setInterval(demoTick,2000); render();
+}
+function stopDemo(){ clearInterval(demoTimer); demoTimer=null; }
+
+/* ---------- События интерфейса ---------- */
+lightsHtml();
+document.addEventListener('click',e=>{
+  const sw=e.target.closest('.sw[data-d]'); if(sw){ const d=sw.dataset.d; send(d,sw.getAttribute('aria-pressed')!=='true'); return }
+  const all=e.target.closest('[data-all]'); if(all){ send('all_lights',all.dataset.all==='1'); return }
+  const room=e.target.closest('.room'); if(room){ const k=room.dataset.k; send(k,!S.lights[k]); return }
+  const sm=e.target.closest('[data-sim]'); if(sm&&mode==='demo'){
+    const w=sm.dataset.sim;
+    if(w==='motion'){S.motion=true;addLog('Движение в прихожей');setTimeout(()=>{S.motion=false;demoLogic();render()},5000)}
+    if(w==='door'){S.door=S.door==='open'?'closed':'open';addLog(S.door==='open'?'Входная дверь открыта':'Входная дверь закрыта')}
+    if(w==='gas'){sim.leak=!sim.leak; if(sim.leak)S.gas=Math.max(S.gas,GAS_PCT+5); addLog(sim.leak?'Имитация: утечка газа':'Имитация: утечка устранена')}
+    demoLogic(); render();
+  }
+});
+$$('.room').forEach(r=>r.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();const k=r.dataset.k;send(k,!S.lights[k])} }));
+$('#siren-off').addEventListener('click',()=>send('siren',false));
+$('#retry').addEventListener('click',()=>connect(false));
+$('#f-house').value=cfg.house; $('#f-broker').value=cfg.broker;
+$('#set').addEventListener('submit',e=>{ e.preventDefault();
+  cfg.house=$('#f-house').value.trim().replace(/[^\w-]/g,'')||'home-2412'; cfg.broker=$('#f-broker').value.trim()||cfg.broker;
+  try{localStorage.setItem('smarthome-cfg',JSON.stringify(cfg))}catch(e){} devOnline=null; lastUpd=0; connect(false); });
+setInterval(()=>{
+  if(mode!=='live')return;
+  if(lastUpd&&Date.now()-lastUpd>15000&&!(client&&client.reconnecting)){ addLog('Нет данных 15 с, переподключаюсь к брокеру'); lastUpd=Date.now(); try{client&&client.end(true)}catch(e){} client=null; mode='wait'; connect(true); }
+  render();
+},5000);
+render(); connect(false);
+}
+</script>
+</body>
+</html>
